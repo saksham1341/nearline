@@ -79,19 +79,19 @@
         <section id="where" aria-labelledby="where-title">
           <h2 id="where-title">1. Where you are: hexagons, not coordinates</h2>
           <p>Your phone knows your latitude and longitude to within a few metres. Nearline never sends those numbers anywhere. Instead, your browser converts them into the ID of a hexagon on a map grid called <strong>H3</strong>, made by Uber and used by many mapping systems.</p>
-          <p>H3 covers the whole planet in hexagons at sixteen sizes, called <em>resolutions</em>. Each size fits neatly inside the next size up, like nested tiles. Nearline uses three of them for listening, plus a few larger ones for organising data (section 11):</p>
+          <p>H3 covers the whole planet in hexagons at sixteen sizes, called <em>resolutions</em>. Each hexagon is cut into seven smaller ones at the next size down. The seven only roughly fill it: they stick out across some of its edges and leave matching gaps along others. Nearline uses three of them for listening, plus a few larger ones for organising data (section 11):</p>
           <div class="table-wrap">
             <table>
               <thead><tr><th>Resolution</th><th>Hexagon edge</th><th>Used for</th></tr></thead>
               <tbody>
-                <tr><td>11</td><td>about 25 m</td><td>Your position, and the Close range</td></tr>
-                <tr><td>10</td><td>about 66 m</td><td>The Nearby range</td></tr>
-                <tr><td>9</td><td>about 174 m</td><td>The Wide range</td></tr>
-                <tr><td>7 to 9</td><td>about 1.2 km to 174 m</td><td>Partitions: how data is split between servers</td></tr>
+                <tr><td>11</td><td>about 29 m</td><td>Your position, and the Close range</td></tr>
+                <tr><td>10</td><td>about 76 m</td><td>The Nearby range</td></tr>
+                <tr><td>9</td><td>about 201 m</td><td>The Wide range</td></tr>
+                <tr><td>7 to 9</td><td>about 1.4 km to 201 m</td><td>Partitions: how data is split between servers</td></tr>
               </tbody>
             </table>
           </div>
-          <p>Your position is always a resolution-11 hexagon, roughly the size of a large house. That is precise enough to know who is near whom, and coarse enough that the server never learns your exact spot.</p>
+          <p>Your position is always a resolution-11 hexagon, about 2,150 m² on average: a third of a football pitch. That is precise enough to know who is near whom, and coarse enough that the server never learns your exact spot.</p>
         </section>
 
         <section id="range" aria-labelledby="range-title">
@@ -101,9 +101,9 @@
             <table>
               <thead><tr><th scope="col">Range</th><th scope="col">Hexagon size</th><th scope="col">Region covers</th><th scope="col">Roughly</th></tr></thead>
               <tbody>
-                <tr><th scope="row">Close</th><td>Resolution 11</td><td>0.01 km²</td><td>65 m around you</td></tr>
-                <tr><th scope="row">Nearby</th><td>Resolution 10</td><td>0.09 km²</td><td>170 m around you</td></tr>
-                <tr><th scope="row">Wide</th><td>Resolution 9</td><td>0.66 km²</td><td>450 m around you</td></tr>
+                <tr><th scope="row">Close</th><td>Resolution 11</td><td>0.015 km²</td><td>75 m around you</td></tr>
+                <tr><th scope="row">Nearby</th><td>Resolution 10</td><td>0.105 km²</td><td>200 m around you</td></tr>
+                <tr><th scope="row">Wide</th><td>Resolution 9</td><td>0.737 km²</td><td>520 m around you</td></tr>
               </tbody>
             </table>
           </div>
@@ -153,7 +153,7 @@
           <p>In the app, every post has a thin line beneath it that shortens as its time runs out, with the minutes left beside it. The line refills the moment someone replies, likes or reposts. Under the opening post it counts down the whole thread; under a reply, that reply's branch.</p>
           <h3>Branches fade on their own</h3>
           <p>The same rule applies inside a thread. Every reply is the start of its own branch, and a branch fades fifteen minutes after the last thing that happened anywhere in it: a reply below it, or a like on any post in it. A side conversation nobody touched goes quiet and disappears, while the conversation still going on stays, together with every post above it that gives it context. The opening post's branch is the whole thread, which is why the thread itself lasts as long as anything in it is alive.</p>
-          <p>Each post records only its own last activity. A branch's expiry is worked out from the tree when it is needed, so there is nothing stored that could fall out of date.</p>
+          <p>The thread keeps one stored expiry, the moment its alarm goes off. Each post records only its own last activity: a branch's expiry is worked out from the tree when it is needed, so no branch has a stored expiry that could fall out of date.</p>
           <h3>Replies form a tree</h3>
           <p>You can reply to a post or to any reply. The thread view indents each level with a dashed guide. After four levels, "Continue thread" re-centres the view on that reply so deep conversations stay readable on a phone.</p>
           <h3>Deleting</h3>
@@ -273,7 +273,7 @@
             <li>The Edge Worker checks your sign-in token, the text length and your rate limit.</li>
             <li>It invents a new ID for the thread and creates its thread store, asking Cloudflare to place it in a data centre near you.</li>
             <li>The thread store saves the post, sets the expiry to fifteen minutes from now, and sets an alarm for that moment.</li>
-            <li>It puts a note on the queue: "add a reference to this thread in the area index covering this hexagon".</li>
+            <li>In the same step it adds a note to its outbox, "add a reference to this thread in the area index covering this hexagon", then sends the outbox to the queue. If the queue is unavailable, the note stays in the outbox and is sent again later, so the post and its note can't be separated.</li>
             <li>The browser receives the new ID and swaps its placeholder for the real post.</li>
             <li>A second or two later, the queue delivers the note and the cell index records the reference. From then on, anyone whose region includes your hexagon sees the post on their next refresh.</li>
           </ol>
@@ -286,13 +286,14 @@
           <ol class="steps">
             <li>Your tap changes your own screen immediately.</li>
             <li>The Edge Worker asks your user state bucket to record the like. This is the one step that must be exact, so a double tap cannot count twice. It also reports whether this is your first like anywhere in this thread, which is what decides if it scores.</li>
-            <li>The Worker puts a note on the queue: "thread T, post P, +1, first like: yes" and answers your browser.</li>
+            <li>In the same step, your user state bucket adds a note to its outbox, "thread T, post P, +1, first like: yes", and sends it to the queue. Recording the like and its note together means neither can be lost without the other. The Worker answers your browser.</li>
             <li>A background consumer collects notes in batches of up to 100, groups them by thread, and makes <strong>one</strong> call per thread: "+87 likes, 80 of them first likes".</li>
             <li>The thread store applies the batch, updates the score and expiry, and leaves one note per area index: "thread T now scores this much and expires then".</li>
             <li>The consumer delivers those to the cell indexes, again batched.</li>
           </ol>
           <h3>Duplicates and disorder</h3>
           <p>The queue guarantees every note arrives at least once, but a note may arrive twice, and notes may arrive out of order. Every store remembers the IDs of notes it has applied for twenty minutes and ignores repeats. Counts are stored as plus-one and minus-one changes, which add up correctly in any order, so an unlike that arrives before its like still ends at the right number. When a thread expires, each area index keeps a short "tombstone" so a late note cannot bring it back.</p>
+          <p>A note that keeps failing is retried up to ten times. After that the queue sets it aside in a separate <strong>dead-letter queue</strong> instead of retrying it forever, where it can be inspected.</p>
         </section>
 
         <section id="read" aria-labelledby="read-title">
@@ -359,7 +360,7 @@
           <h2 id="privacy-title">13. What the server knows</h2>
           <ul>
             <li><strong>Never:</strong> your latitude and longitude. They stay in your browser.</li>
-            <li><strong>When you post or repost:</strong> the resolution-11 hexagon you were in, about 25 metres across. It is stored with the thread and deleted when the thread expires.</li>
+            <li><strong>When you post or repost:</strong> the resolution-11 hexagon you were in, about 29 metres on a side. It is stored with the thread and deleted when the thread expires.</li>
             <li><strong>When you read:</strong> only the hexagon at your range's size, which is coarser.</li>
             <li><strong>Post text:</strong> stored until the thread expires, then deleted with it. Nothing is archived.</li>
             <li><strong>Your likes and reposts:</strong> kept in your user-state bucket for 24 hours so you cannot like the same thing twice, then deleted.</li>

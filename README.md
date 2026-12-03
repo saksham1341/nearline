@@ -7,6 +7,45 @@ A local, X-style feed for the people physically around you: posts, replies, like
 - Design: [`docs/superpowers/specs/2026-10-05-local-feed-design.md`](./docs/superpowers/specs/2026-10-05-local-feed-design.md)
 - Original v1 specification: [`SPEC.md`](./SPEC.md)
 
+![Posting, liking, changing range, switching to Trending and opening a thread](docs/images/tour.gif)
+
+<sub>Recorded against the UI preview (`npm run preview`), which serves the real web client with a fake in-page API.</sub>
+
+## A look around
+
+### The feed
+
+Posts anchored within your range, newest first. The ring around each avatar is the thread's remaining life. It shortens as the fifteen minutes run out, turns orange in the last three, and refills whenever someone replies, likes or reposts. "reposted here" means someone nearby carried the thread to this spot.
+
+![The Latest feed](docs/images/feed.png)
+
+### Threads
+
+Replies nest to any depth, with a dashed guide for each level. Every branch fades on its own fifteen minutes after its last activity, and the thread lives as long as anything in it does.
+
+![A thread with nested replies beside the feed](docs/images/thread.png)
+
+### How far you listen
+
+Choose Close, Nearby or Wide. Each range is the H3 hexagon you're in at that size plus its six neighbours. The rule is symmetric: if you can see someone's post, they can see yours.
+
+![The range picker](docs/images/range.png)
+
+### Sign-in and themes
+
+Passkeys only: no username or password. The app follows the system theme, and you can switch between light and dark from the account menu.
+
+<p>
+  <img src="docs/images/sign-in.png" alt="Passkey sign-in" width="49%">
+  <img src="docs/images/light.png" alt="The feed in the light theme" width="49%">
+</p>
+
+### The system
+
+A stateless edge Worker in front of one Durable Object per thread, one per map area and 65,536 user-state buckets. Follow-on changes such as like counts, scores and expiries travel through a queue in batches. The full walk-through is on the [how it works](https://nearline.sxm.li/how-it-works) page.
+
+![Architecture: browser, edge Worker, D1, thread stores, cell indexes, user state, queue and edge cache](docs/images/arch.png)
+
 ## Local development
 
 Requirements: Node.js 22.5+ (the tests use `node:sqlite`), a WebAuthn-capable browser, and a Cloudflare account.
